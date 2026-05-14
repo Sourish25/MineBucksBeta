@@ -24,8 +24,15 @@ class RevenueRepository(
     private val json = Json { ignoreUnknownKeys = true }
     
     // Currency Service remains here as it is shared logic
+    private val currencyClient = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
     private val currencyRetrofit = Retrofit.Builder()
         .baseUrl("https://api.frankfurter.app/")
+        .client(currencyClient)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
         

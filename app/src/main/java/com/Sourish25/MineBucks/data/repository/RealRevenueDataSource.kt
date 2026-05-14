@@ -1,4 +1,4 @@
-package com.Sourish25.MineBucks.data.repository
+﻿package com.Sourish25.MineBucks.data.repository
 
 import com.Sourish25.MineBucks.data.api.ModrinthService
 import kotlinx.coroutines.flow.first
@@ -16,19 +16,23 @@ class RealRevenueDataSource(
     private val modrinthClient = okhttp3.OkHttpClient.Builder()
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
-                .addHeader("User-Agent", "ModRevenueTracker/1.0 (author@example.com)")
+                .addHeader("User-Agent", "MineBucks/1.2 (https://github.com/Sourish25/MineBucks)")
                 .build()
             chain.proceed(request)
         }
         .build()
 
-    private val modrinthRetrofitV3 = retrofit2.Retrofit.Builder()
-        .baseUrl("https://api.modrinth.com/v3/") 
-        .client(modrinthClient) 
-        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-        .build()
-        
-    private val modrinthServiceV3 = modrinthRetrofitV3.create(com.Sourish25.MineBucks.data.api.ModrinthServiceV3::class.java)
+    private val modrinthRetrofitV3 by lazy {
+        retrofit2.Retrofit.Builder()
+            .baseUrl("https://api.modrinth.com/v3/")
+            .client(modrinthClient)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+    }
+
+    private val modrinthServiceV3 by lazy {
+        modrinthRetrofitV3.create(com.Sourish25.MineBucks.data.api.ModrinthServiceV3::class.java)
+    }
     
     // Internal Debug Log
     private var lastExecutionLog = "No execution yet."
@@ -78,7 +82,7 @@ class RealRevenueDataSource(
                  var last24hRevenue = 0.0
                  var entries = 0
                  
-                 val oneDayAgo = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
+                 val oneDayAgo = System.currentTimeMillis() - (RevenueViewModel.DAY_MILLIS)
                  
                  analyticsMap.values.forEach { dateMap ->
                      dateMap.forEach { (dateStr, amount) ->
@@ -90,7 +94,8 @@ class RealRevenueDataSource(
                              if (date != null && date.time >= oneDayAgo) {
                                  last24hRevenue += amount
                              }
-                         } catch (ignore: Exception) {}
+                         } catch (e: Exception) {
+                         }
                      }
                  }
                  sb.append("Priority 3 Success: Sum=$totalAnalyticsRevenue, 24h=$last24hRevenue (Entries: $entries)\n")
@@ -98,8 +103,8 @@ class RealRevenueDataSource(
                  lastExecutionLog = sb.toString()
                  return RevenueResult(totalAnalyticsRevenue, last24hRevenue)
             } catch (e: Exception) {
-                 sb.append("Priority 3 Fail: ${e.message}\nStack: ${e.stackTraceToString().take(200)}...\n")
-                 e.printStackTrace()
+                 sb.append("Priority 3 Fail: ${e.message}\n")
+                android.util.Log.e("RealRevenueDataSource", e.message, e)
             }
             
             lastExecutionLog = sb.toString()
@@ -110,7 +115,7 @@ class RealRevenueDataSource(
         } catch (e: Exception) {
             sb.append("CRITICAL FAIL: ${e.message}\n")
             lastExecutionLog = sb.toString()
-            e.printStackTrace()
+            android.util.Log.e("RealRevenueDataSource", e.message, e)
             throw e // Re-throw to signal failure to ViewModel
         }
     }

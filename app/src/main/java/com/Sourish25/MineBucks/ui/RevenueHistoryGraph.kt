@@ -15,6 +15,7 @@ import com.patrykandpatrick.vico.compose.chart.line.lineChart
 import com.patrykandpatrick.vico.core.entry.ChartEntryModelProducer
 import com.patrykandpatrick.vico.core.entry.FloatEntry
 import com.patrykandpatrick.vico.core.entry.entryModelOf
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,6 +53,8 @@ fun RevenueHistoryGraph(
 
     val chartEntryModel = remember(entries) { entryModelOf(entries) }
 
+    val numberFormat = remember { NumberFormat.getNumberInstance(Locale.getDefault()).apply { maximumFractionDigits = 2 } }
+
     Chart(
         chart = lineChart(
             lines = listOf(
@@ -61,6 +64,10 @@ fun RevenueHistoryGraph(
                         arrayOf(gradientColor.copy(alpha = 0.5f), gradientColor.copy(alpha = 0.1f))
                     )
                 )
+            ),
+            guideline = com.patrykandpatrick.vico.compose.component.lineComponent(
+                color = lineColor.copy(alpha = 0.1f),
+                thickness = 1.dp
             )
         ),
         model = chartEntryModel,
@@ -73,14 +80,17 @@ fun RevenueHistoryGraph(
                 color = lineColor,
                 textSize = 12.sp,
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-            )
+            ),
+            valueFormatter = { value, _ ->
+                "$" + numberFormat.format(value.toDouble())
+            }
         ),
         bottomAxis = com.patrykandpatrick.vico.compose.axis.horizontal.rememberBottomAxis(
             valueFormatter = { value, _ ->
                 val index = value.toInt()
                 if (index in dailyHistory.indices) {
                     val date = Date(dailyHistory[index].dateMillis)
-                    SimpleDateFormat("EEE", Locale.getDefault()).format(date) // Day Name (Mon, Tue)
+                    SimpleDateFormat("EEE", Locale.US).format(date) // Day Name (Mon, Tue)
                 } else {
                     ""
                 }

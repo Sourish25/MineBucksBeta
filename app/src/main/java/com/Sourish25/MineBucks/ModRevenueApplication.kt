@@ -1,4 +1,4 @@
-package com.Sourish25.MineBucks
+﻿package com.Sourish25.MineBucks
 
 import android.app.Application
 import com.Sourish25.MineBucks.data.database.AppDatabase
@@ -8,27 +8,30 @@ import com.Sourish25.MineBucks.BuildConfig
 class ModRevenueApplication : Application() {
     // Database instance, keeping it open effectively
     val database by lazy { com.Sourish25.MineBucks.data.database.AppDatabase.getDatabase(this) }
-    
+
     // DataStore instance (if we want to centralize it)
     val dataStoreManager by lazy { DataStoreManager(this) }
-    
+
+    // Audit Manager
+    val auditManager by lazy { AuditManager(this) }
+
     // Repository Singleton
-    val repository by lazy { 
+    val repository by lazy {
         val dataSource = com.Sourish25.MineBucks.data.repository.RealRevenueDataSource(
              com.Sourish25.MineBucks.data.network.ModrinthClient.service,
              dataStoreManager
         )
-        
+
         com.Sourish25.MineBucks.data.repository.RevenueRepository(
-            dataSource, 
+            dataSource,
             dataStoreManager,
             database.revenueDao()
-        ) 
+        )
     }
 
     override fun onCreate() {
         super.onCreate()
-        
+
         // WorkManager
         val constraints = androidx.work.Constraints.Builder()
             .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
@@ -50,3 +53,5 @@ class ModRevenueApplication : Application() {
 
 
 }
+
+val Context.modRevenueApp: ModRevenueApplication get() = application as ModRevenueApplication

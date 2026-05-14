@@ -13,7 +13,7 @@ object ModrinthClient {
     private val client = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
-                .addHeader("User-Agent", "MineBucks/1.0 (https://github.com/Sourish25/MineBucks)")
+                .addHeader("User-Agent", "MineBucks/1.2 (https://github.com/Sourish25/MineBucks)")
                 .build()
             chain.proceed(request)
         }

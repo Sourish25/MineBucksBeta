@@ -1,4 +1,4 @@
-package com.Sourish25.MineBucks.ui
+﻿package com.Sourish25.MineBucks.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -24,20 +24,28 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CloudOff // Added import
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import com.Sourish25.MineBucks.ui.theme.ExpressiveMotion
+import com.Sourish25.MineBucks.ui.theme.GoldOre
+import com.Sourish25.MineBucks.ui.theme.ObsidianBlack
+import com.Sourish25.MineBucks.ui.theme.ObsidianDark
+import com.Sourish25.MineBucks.ui.theme.StoneGrey
+import com.Sourish25.MineBucks.ui.theme.RedstoneRed
+import com.Sourish25.MineBucks.ui.theme.EmeraldGreen
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.random.Random
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.Sourish25.MineBucks.ui.ExpenseViewModel
 
 
 // ... (Existing content)
@@ -46,13 +54,25 @@ import androidx.compose.ui.res.stringResource
 @Composable
 fun DashboardScreen(
     viewModel: RevenueViewModel,
+    expenseViewModel: ExpenseViewModel = viewModel(factory = ExpenseViewModel.Factory),
     uiState: RevenueUiState,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onViewExpenses: () -> Unit
 ) {
-    // val scrollState = rememberScrollState() // Unused
-    val greeting = remember { viewModel.getGreeting() }
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current 
-    
+    val greeting = viewModel.getGreeting()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+
+    val expenses by expenseViewModel.expenses.collectAsState(initial = emptyList())
+    val totalExpenses by expenseViewModel.totalExpenses.collectAsState(initial = 0.0)
+    val currency = uiState.targetCurrency
+
+    // Add Expense Dialog State
+    var showAddExpenseDialog by remember { mutableStateOf(false) }
+    var expenseAmount by remember { mutableStateOf("") }
+    var expenseCategory by remember { mutableStateOf("Server") }
+    var expenseNote by remember { mutableStateOf("") }
+    val expenseCategories = remember { ExpenseCategories.CATEGORIES }
+
     // Refresh data on entry
     LaunchedEffect(Unit) {
         viewModel.refreshData()
@@ -65,50 +85,41 @@ fun DashboardScreen(
     
     // --- BACKGROUND SCRAPER ---
     // Invisible WebView to keep data fresh using saved cookies
-    val context = androidx.compose.ui.platform.LocalContext.current
     if (uiState.onboarded && !uiState.curseForgeCookies.isNullOrBlank()) {
-        // MEMORY LEAK FIX: Use DisposableEffect to manage WebView lifecycle 
-        // OR better, wrap AndroidView in a component that handles destruction?
-        // Compose AndroidView does not auto-destroy unless we tell it to?
-        // Actually, AndroidView does not unbind.
-        
-        // We wrap in a block to ensure we can stop loading.
+        var webView by remember { mutableStateOf<android.webkit.WebView?>(null) }
+
         DisposableEffect(Unit) {
-            onDispose { 
-                 // We can't easily access the WebView instance here unless we hoist state.
-                 // Ideally, we accept that standard WebViews leak a bit, BUT:
-                 // A better regex is main priority.
+            onDispose {
+                webView?.stopLoading()
+                webView?.destroy()
+                webView = null
             }
         }
-        
+
         androidx.compose.ui.viewinterop.AndroidView(
             modifier = Modifier.size(0.dp), // Invisible
             factory = { ctx ->
-                android.webkit.WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    // Use clean Mobile UA for consistency
-                    settings.userAgentString = com.Sourish25.MineBucks.util.Constants.UA_MOBILE
-                    
+                android.webkit.WebView(ctx).also { wv ->
+                    webView = wv
+                    wv.settings.javaScriptEnabled = true
+                    wv.settings.domStorageEnabled = true
+                    wv.settings.userAgentString = com.Sourish25.MineBucks.util.Constants.UA_MOBILE
+
                     val cookieManager = android.webkit.CookieManager.getInstance()
                     cookieManager.setAcceptCookie(true)
-                    // Inject saved cookies
                     val url = "https://authors.curseforge.com/#/transactions"
                     val cookies = uiState.curseForgeCookies
                     cookieManager.setCookie("https://authors.curseforge.com", cookies)
                     cookieManager.setCookie("https://curseforge.com", cookies)
-                    
-                    webViewClient = object : android.webkit.WebViewClient() {
+
+                    wv.webViewClient = object : android.webkit.WebViewClient() {
                         override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
                             if (url?.contains("login") == true || url?.contains("signin") == true) {
-                                // Redirected to login -> Session Expired
                                 viewModel.resetCurseForgeSession()
                             } else if (url?.contains("authors.curseforge.com") == true) {
                                 val js = """
                                     (function() {
                                         var body = document.body.innerText;
-                                        // ROBUST REGEX: Handle start of line or space/paren OR '>'
-                                        // Matches: "1,234.56 Points", "> 123 Points", "(500) Points"
                                         var match = body.match(/(?:^|[\(\s>])([\d,.]+)\s*points/i);
                                         if (match) { return match[1].replace(/,/g, ''); }
                                         return null;
@@ -127,13 +138,8 @@ fun DashboardScreen(
                             }
                         }
                     }
-                    loadUrl(url)
+                    wv.loadUrl(url)
                 }
-            },
-            onRelease = { webView ->
-                // MEMORY LEAK FIX: Explicit destruction
-                webView.stopLoading()
-                webView.destroy()
             }
         )
     }
@@ -158,7 +164,15 @@ fun DashboardScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.background,
+                            ObsidianDark.copy(alpha = 0.2f),
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
                 .pullRefresh(pullRefreshState)
         ) {
             androidx.compose.foundation.lazy.LazyColumn(
@@ -222,6 +236,101 @@ fun DashboardScreen(
             item {
                 TotalRevenueCard(uiState.totalRevenue, uiState.modrinthRevenueLast24h, uiState.targetCurrency)
             }
+
+            // Net Profit Card - Dramatic Ore & Obsidian style
+            item {
+                val profit = (uiState.totalRevenue ?: 0.0) - totalExpenses
+                val isPositive = profit >= 0
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        // Gradient background
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .background(
+                                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        colors = if (isPositive)
+                                            listOf(GoldOre.copy(alpha = 0.15f), ObsidianDark.copy(alpha = 0.3f))
+                                        else
+                                            listOf(RedstoneRed.copy(alpha = 0.15f), ObsidianDark.copy(alpha = 0.3f))
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .padding(20.dp)
+                                .align(Alignment.CenterStart),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Net Profit",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isPositive) GoldOre else RedstoneRed
+                                )
+                                Text(
+                                    text = "Revenue − Expenses",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = StoneGrey
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = CurrencyUtils.format(profit, currencyCode),
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (isPositive) GoldOre else RedstoneRed
+                                )
+                                Text(
+                                    text = if (isPositive) "▲ Profit" else "▼ Loss",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isPositive) EmeraldGreen else RedstoneRed
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Last Updated Text
+            if (uiState.lastUpdateText != null) {
+                item {
+                    Text(
+                        text = "Last updated: ${uiState.lastUpdateText}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Rate Limit Warning
+            if (uiState.rateLimited) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "Rate limited. Try again in a few minutes.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
             
             item {
                 Text(stringResource(com.Sourish25.MineBucks.R.string.breakdown), style = MaterialTheme.typography.titleLarge)
@@ -255,19 +364,119 @@ fun DashboardScreen(
             }
             
             // History Section
+            
+            // Insights Card
             item {
+                InsightsCard(uiState = uiState)
+            }
+            
+            // Goal Card
+            item {
+                GoalCard(uiState = uiState, viewModel = viewModel)
+            }
+
+            // Expenses Section
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Expenses", style = MaterialTheme.typography.titleLarge)
+                    Row {
+                        TextButton(onClick = onViewExpenses) {
+                            Text("View All")
+                        }
+                        Button(onClick = { showAddExpenseDialog = true }) {
+                            Text("Add")
+                        }
+                    }
+                }
+            }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Total Expenses: ${CurrencyUtils.format(totalExpenses, currency)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ExpenseList(
+                            expenses = expenses.take(5), // Show last 5 expenses
+                            currency = currency,
+                            onDeleteExpense = { expenseViewModel.deleteExpense(it) }
+                        )
+                        // Expense Breakdown by Category
+                        if (expenses.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("By Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val breakdown = expenses.groupBy({ it.category }, { it.amount }).mapValues { it.value.sum() }
+                            breakdown.forEach { (cat, amt) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(cat, style = MaterialTheme.typography.bodySmall)
+                                    Text("${CurrencyUtils.format(amt, currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            item {
+                    // Time Range Filter Chips
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(7 to "7D", 30 to "30D", 90 to "90D", 180 to "6M", 365 to "1Y", -1 to "All").forEach { (days, label) ->
+                            FilterChip(
+                                selected = uiState.graphTimeRange == days,
+                                onClick = { viewModel.setGraphTimeRange(days) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = stringResource(com.Sourish25.MineBucks.R.string.revenue_history),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(com.Sourish25.MineBucks.R.string.revenue_history),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = {
+                                val result = viewModel.exportGraphAsCsv(context, uiState.dailyHistory, uiState.targetCurrency)
+                                android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_LONG).show()
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                painterResource(id = com.Sourish25.MineBucks.R.drawable.ic_export),
+                                contentDescription = "Export Graph",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
                     RevenueHistoryGraph(
                         dailyHistory = uiState.dailyHistory,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp),
+                            .height(220.dp)
+                            .graphicsLayer()
                     )
                     
                     // Navigation Buttons
@@ -322,24 +531,12 @@ fun DashboardScreen(
                 }
             }
             
-            // Support Us Pill Button (Ad)
-            if (com.Sourish25.MineBucks.ads.AdManager.areAdsEnabled) {
-                item {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val thanksText = stringResource(com.Sourish25.MineBucks.R.string.support_us_thanks)
-                    SupportUsButton(
-                        onClick = {
-                            val activity = context as? android.app.Activity
-                            if (activity != null) {
-                                com.Sourish25.MineBucks.ads.AdManager.showAd(activity) {
-                                    android.widget.Toast.makeText(context, thanksText, android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                    )
-                }
+            // Support Us Pill Button
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                SupportUsButton(onClick = { uriHandler.openUri("https://ko-fi.com/sourish25") })
             }
-            
+
             // Developer Links
             item {
                 Row(
@@ -363,6 +560,76 @@ fun DashboardScreen(
             state = pullRefreshState,
             modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
         )
+
+        // Add Expense Dialog
+        if (showAddExpenseDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddExpenseDialog = false },
+                title = { Text("Add Expense") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = expenseAmount,
+                            onValueChange = { expenseAmount = it },
+                            label = { Text("Amount") },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                        )
+                        // Category Dropdown
+                        var categoryExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(
+                            expanded = categoryExpanded,
+                            onExpandedChange = { categoryExpanded = !categoryExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = expenseCategory,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Category") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                                modifier = Modifier.menuAnchor()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = categoryExpanded,
+                                onDismissRequest = { categoryExpanded = false }
+                            ) {
+                                expenseCategories.forEach { category ->
+                                    DropdownMenuItem(
+                                        text = { Text(category) },
+                                        onClick = {
+                                            expenseCategory = category
+                                            categoryExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = expenseNote,
+                            onValueChange = { expenseNote = it },
+                            label = { Text("Note (Optional)") }
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val amount = expenseAmount.toDoubleOrNull()
+                        if (amount != null && amount > 0) {
+                            expenseViewModel.addExpense(amount, expenseCategory, expenseNote)
+                            expenseAmount = ""
+                            expenseNote = ""
+                            showAddExpenseDialog = false
+                        }
+                    }) {
+                        Text("Add")
+                    }
+                },
+                dismissButton = {
+                    Button(onClick = { showAddExpenseDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }
 }
@@ -370,7 +637,7 @@ fun DashboardScreen(
 // ... (GreetingSection adapted below) ...
 
 @Composable
-fun GreetingSection(greetingRes: Int, name: String, avatarUrl: String?) {
+fun GreetingSection(greeting: String, name: String, avatarUrl: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (avatarUrl != null) {
             AsyncImage(
@@ -387,10 +654,10 @@ fun GreetingSection(greetingRes: Int, name: String, avatarUrl: String?) {
             )
             Spacer(modifier = Modifier.width(16.dp))
         }
-        
+
         Column {
             Text(
-                text = "${stringResource(greetingRes)},",
+                text = "$greeting,",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -460,7 +727,7 @@ fun TotalRevenueCard(amount: Double?, last24h: Double?, currencyCode: String) {
                     .align(Alignment.TopStart)
             ) {
                 Text(
-                    text = if (amount != null) formatCurrency(amount, currencyCode) else "N/A",
+                    text = if (amount != null) CurrencyUtils.format(amount, currencyCode) else "N/A",
                     style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Black), // HUGE text
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -480,7 +747,7 @@ fun TotalRevenueCard(amount: Double?, last24h: Double?, currencyCode: String) {
                     horizontalAlignment = Alignment.End
                 ) {
                     Text(
-                        text = "+${formatCurrency(last24h, currencyCode)}",
+                        text = "+${CurrencyUtils.format(last24h, currencyCode)}",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -503,26 +770,33 @@ fun PlatformCard(
     amount: Double?,
     currency: String,
     color: Color,
-    iconRes: Int, // NEW
+    iconRes: Int,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.height(160.dp), // Taller for visuals
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.15f)),
-        shape = RoundedCornerShape(24.dp)
+        modifier = modifier.height(160.dp),
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
+        shape = RoundedCornerShape(8.dp), // Blocky Minecraft corners
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Blocky border effect
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(2.dp, color.copy(alpha = 0.3f), shape = RoundedCornerShape(8.dp))
+            )
             // Watermark Icon (Bottom Right, Faded)
             Icon(
                 painter = androidx.compose.ui.res.painterResource(id = iconRes),
                 contentDescription = null,
-                tint = color.copy(alpha = 0.1f),
+                tint = color.copy(alpha = 0.08f),
                 modifier = Modifier
-                    .size(120.dp) // HUGE
+                    .size(100.dp)
                     .align(Alignment.BottomEnd)
-                    .offset(x = 30.dp, y = 30.dp) // Clip it slightly
+                    .offset(x = 20.dp, y = 20.dp)
             )
 
             // Content
@@ -548,7 +822,7 @@ fun PlatformCard(
                 }
                 
                 Text(
-                    text = if (amount != null) formatCurrency(amount, currency) else "N/A",
+                    text = if (amount != null) CurrencyUtils.format(amount, currency) else "N/A",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), // Bolder
                     color = color
                 )
@@ -632,12 +906,118 @@ fun WavyGraphCanvas(modifier: Modifier, color: Color, phase: Float) {
     }
 }
 
-fun formatCurrency(amount: Double, currency: String): String {
-    return try {
-        val format = NumberFormat.getCurrencyInstance()
-        format.currency = java.util.Currency.getInstance(currency)
-        format.format(amount)
-    } catch (e: Exception) {
-        "$amount $currency"
+@Composable
+fun InsightsCard(uiState: RevenueUiState) {
+    val best = uiState.bestEarningDay
+    val worst = uiState.worstEarningDay
+    val total = uiState.totalEarningsAllTime
+    if (best == null && worst == null && total == null) return
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Insights",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (best != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📈 Best: ", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = "${CurrencyUtils.format(best.amount, currency)} on ${java.text.SimpleDateFormat("MMM dd").format(java.util.Date(best.dateMillis))",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            if (worst != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📉 Worst: ", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = "${CurrencyUtils.format(worst.amount, currency)} on ${java.text.SimpleDateFormat("MMM dd").format(java.util.Date(worst.dateMillis))",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            if (total != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("💰 Total earned: ", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = CurrencyUtils.format(total, currency),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
+
+@Composable
+fun GoalCard(uiState: RevenueUiState, viewModel: RevenueViewModel) {
+    val dailyGoal = uiState.dailyGoal
+    val monthlyGoal = uiState.monthlyGoal
+    val dailyProgress = uiState.dailyGoalProgress
+    val monthlyProgress = uiState.monthlyGoalProgress
+    
+    if (dailyGoal == 0.0 && monthlyGoal == 0.0) return
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Revenue Goals",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            if (dailyGoal > 0) {
+                Text(
+                    text = "Daily Goal: $$${CurrencyUtils.format(dailyGoal, currency)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = dailyProgress ?: 0f,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+                val dailyAmount = (dailyProgress ?: 0f) * dailyGoal
+                Text(
+                    text = "$${CurrencyUtils.format(dailyAmount, currency)} / $$${CurrencyUtils.format(dailyGoal, currency)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            
+            if (monthlyGoal > 0) {
+                Text(
+                    text = "Monthly Goal: $$${CurrencyUtils.format(monthlyGoal, currency)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = monthlyProgress ?: 0f,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+                val monthlyAmount = (monthlyProgress ?: 0f) * monthlyGoal
+                Text(
+                    text = "$${CurrencyUtils.format(monthlyAmount, currency)} / $$${CurrencyUtils.format(monthlyGoal, currency)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+

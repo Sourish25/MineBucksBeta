@@ -267,7 +267,7 @@ fun CurseForgeLoginScreen(
                                 val domain = try { java.net.URI(urlText).host ?: urlText } catch(e: Exception) { urlText }
                                 
                                 Text(
-                                    text = if (activeTab?.title?.value?.isNotEmpty() == true) activeTab!!.title.value else domain,
+                                    text = activeTab?.title?.value?.takeIf { it.isNotEmpty() } ?: domain,
                                     style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

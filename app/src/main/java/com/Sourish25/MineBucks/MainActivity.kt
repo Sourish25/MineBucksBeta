@@ -1,4 +1,4 @@
-package com.Sourish25.MineBucks
+﻿package com.Sourish25.MineBucks
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,8 +23,10 @@ import com.Sourish25.MineBucks.ui.DashboardScreen
 import com.Sourish25.MineBucks.ui.OnboardingScreen
 import com.Sourish25.MineBucks.ui.CurseForgeLoginScreen
 import com.Sourish25.MineBucks.ui.SettingsScreen
+import com.Sourish25.MineBucks.ui.ExpenseScreen
 import com.Sourish25.MineBucks.ui.RevenueViewModel
 import com.Sourish25.MineBucks.ui.theme.MineBucksTheme
+import com.Sourish25.MineBucks.ui.theme.UiTheme
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -38,20 +40,13 @@ import androidx.compose.animation.core.tween
 
 import androidx.compose.animation.animateColorAsState
 
-import androidx.appcompat.app.AppCompatActivity
-
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
     
     private lateinit var viewModel: RevenueViewModel
 
     @OptIn(ExperimentalAnimationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        // Initialize AdMob
-        com.Sourish25.MineBucks.ads.AdManager.initialize(this)
-        // Preload Ad
-        com.Sourish25.MineBucks.ads.AdManager.loadAd(this)
         
         // Initialize manually to access it here and in onNewIntent (or use by viewModels())
         // But we need the Factory.
@@ -99,11 +94,18 @@ class MainActivity : AppCompatActivity() {
                 else -> isSystemInDarkTheme()
             }
 
-            MineBucksTheme(darkTheme = isDarkTheme) {
+            // UI Theme (Ore & Obsidian vs Material Classic)
+            val app = LocalContext.current.modRevenueApp
+            val uiThemeString by app.dataStoreManager.uiTheme.collectAsState(initial = "ORE_OBSIDIAN")
+            val uiTheme = if (uiThemeString == "MATERIAL_CLASSIC") UiTheme.MATERIAL_CLASSIC else UiTheme.ORE_OBSIDIAN
+
+            MineBucksTheme(darkTheme = isDarkTheme, uiTheme = uiTheme) {
                 // Scoped WebView State
                 var showWebView by remember { mutableStateOf(false) }
                 // Settings State
                 var showSettings by remember { mutableStateOf(false) }
+                // Expenses State
+                var showExpenses by remember { mutableStateOf(false) }
                 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -120,6 +122,9 @@ class MainActivity : AppCompatActivity() {
                                 },
                                 onClose = { showWebView = false }
                             )
+                        } else if (showExpenses) {
+                            BackHandler { showExpenses = false }
+                            ExpenseScreen(onBack = { showExpenses = false }, currency = uiState.targetCurrency)
                         } else {
                             // Screen Transitions
                             AnimatedContent(
@@ -137,24 +142,28 @@ class MainActivity : AppCompatActivity() {
                             ) { isSettings ->
                                 if (isSettings) {
                                     BackHandler { showSettings = false }
+                                    val app = LocalContext.current.modRevenueApp
                                     SettingsScreen(
                                         viewModel = viewModel,
+                                        auditManager = app.auditManager,
                                         uiState = uiState,
                                         onBack = { showSettings = false },
-                                        onConnectCurseForge = { 
+                                        onConnectCurseForge = {
                                             showSettings = false
-                                            showWebView = true 
+                                            showWebView = true
                                         }
                                     )
                                 } else if (uiState.onboarded) {
                                     DashboardScreen(
-                                        viewModel = viewModel, 
+                                        viewModel = viewModel,
                                         uiState = uiState,
-                                        onOpenSettings = { showSettings = true }
+                                        onOpenSettings = { showSettings = true },
+                                        onViewExpenses = { showExpenses = true }
                                     )
                                 } else {
                                     OnboardingScreen(
                                         viewModel = viewModel,
+                                        auditManager = app.auditManager,
                                         onConnectCurseForge = { showWebView = true },
                                         onFinish = { }
                                     )
@@ -183,5 +192,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
 
 

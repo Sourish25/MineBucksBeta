@@ -67,7 +67,7 @@ class RevenueWidget : GlanceAppWidget() {
         val size = androidx.glance.LocalSize.current
         val isSmall = size.width < 140.dp || size.height < 100.dp
         
-        val formatted = if (currency == "USD") "$%.2f".format(totalRevenue) else "$totalRevenue"
+        val formatted = if (currency == "USD") "$%.2f".format(totalRevenue) else "%.2f".format(totalRevenue)
 
         // Dynamic Text Sizes
         val moneySize = if (isSmall) 20.sp else 32.sp

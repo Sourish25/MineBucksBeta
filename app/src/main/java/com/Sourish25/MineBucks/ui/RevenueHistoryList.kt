@@ -36,7 +36,7 @@ fun RevenueHistoryList(
 fun HistoryItem(daily: DailyRevenue, currency: String) {
     val dateString = remember(daily.dateMillis) {
         val date = Date(daily.dateMillis)
-        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(date)
+        SimpleDateFormat("MMM dd, yyyy", Locale.US).format(date)
     }
 
     Row(
@@ -60,7 +60,7 @@ fun HistoryItem(daily: DailyRevenue, currency: String) {
         }
         
         Text(
-            text = (if (daily.amount >= 0) "+" else "") + formatCurrency(daily.amount, currency),
+            text = (if (daily.amount >= 0) "+" else "") + CurrencyUtils.format(daily.amount, currency),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.primary
         )

@@ -17,60 +17,33 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 
 import android.graphics.drawable.ColorDrawable
+import com.Sourish25.MineBucks.ui.theme.Color as MyColor
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80,
-    background = Color(0xFF1C1B1F), // Explicit Dark Background
-    surface = Color(0xFF1C1B1F),
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40,
-    background = Color(0xFFFFFBFE), // Explicit Light Background
-    surface = Color(0xFFFFFBFE),
-
-    /* Other default colors to override
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-)
+// ===== Theme selection =====
+enum class UiTheme(val displayName: String) {
+    ORE_OBSIDIAN("Ore & Obsidian"),
+    MATERIAL_CLASSIC("Material Classic")
+}
 
 @Composable
 fun MineBucksTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = false, // DISABLED to ensure consistent App Theme colors
+    uiTheme: UiTheme = UiTheme.ORE_OBSIDIAN,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val colorScheme = when (uiTheme) {
+        UiTheme.ORE_OBSIDIAN -> if (darkTheme) OreObsidianDarkScheme else OreObsidianLightScheme
+        UiTheme.MATERIAL_CLASSIC -> if (darkTheme) ClassicDarkScheme else ClassicLightScheme
     }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-
         SideEffect {
             val window = (view.context as Activity).window
-            // Sync Bars with Background to prevent System Theme interference
             window.statusBarColor = colorScheme.background.toArgb()
             window.navigationBarColor = colorScheme.background.toArgb()
-            
-            // Force Window Background to match selected theme
             window.decorView.setBackgroundColor(colorScheme.background.toArgb())
-            
-            // Fix: Control Bar Icons based on App Theme, not System Theme
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !darkTheme
             insetsController.isAppearanceLightNavigationBars = !darkTheme
@@ -84,3 +57,93 @@ fun MineBucksTheme(
         content = content
     )
 }
+
+// ===== ORE & OBSIDIAN SCHEMES =====
+private val OreObsidianDarkScheme = darkColorScheme(
+    primary = MyColor.GoldOre,
+    onPrimary = MyColor.ObsidianBlack,
+    primaryContainer = MyColor.GoldOre.copy(alpha = 0.15f),
+    onPrimaryContainer = MyColor.GoldOre,
+    secondary = MyColor.DiamondBlue,
+    onSecondary = MyColor.ObsidianBlack,
+    secondaryContainer = MyColor.DiamondBlue.copy(alpha = 0.15f),
+    onSecondaryContainer = MyColor.DiamondBlue,
+    tertiary = MyColor.EmeraldGreen,
+    onTertiary = MyColor.ObsidianBlack,
+    tertiaryContainer = MyColor.EmeraldGreen.copy(alpha = 0.15f),
+    onTertiaryContainer = MyColor.EmeraldGreen,
+    error = MyColor.RedstoneRed,
+    onError = MyColor.ObsidianBlack,
+    errorContainer = MyColor.RedstoneRed.copy(alpha = 0.15f),
+    onErrorContainer = MyColor.RedstoneRed,
+    background = MyColor.ObsidianBlack,
+    onBackground = Color.White,
+    surface = MyColor.ObsidianDark,
+    onSurface = Color.White,
+    surfaceVariant = MyColor.ObsidianSurface,
+    onSurfaceVariant = MyColor.StoneGrey,
+    outline = MyColor.IronGrey,
+    outlineVariant = MyColor.ObsidianVariant,
+)
+
+private val OreObsidianLightScheme = lightColorScheme(
+    primary = MyColor.GoldOre,
+    onPrimary = MyColor.ObsidianBlack,
+    primaryContainer = MyColor.GoldOre.copy(alpha = 0.15f),
+    onPrimaryContainer = MyColor.ObsidianBlack,
+    secondary = MyColor.DiamondBlue,
+    onSecondary = Color.White,
+    secondaryContainer = MyColor.DiamondBlue.copy(alpha = 0.15f),
+    onSecondaryContainer = MyColor.DiamondBlue,
+    tertiary = MyColor.EmeraldGreen,
+    onTertiary = Color.White,
+    tertiaryContainer = MyColor.EmeraldGreen.copy(alpha = 0.15f),
+    onTertiaryContainer = MyColor.EmeraldGreen,
+    error = MyColor.RedstoneRed,
+    onError = Color.White,
+    errorContainer = MyColor.RedstoneRed.copy(alpha = 0.15f),
+    onErrorContainer = MyColor.RedstoneRed,
+    background = Color(0xFFFFFBFE),
+    onBackground = Color(0xFF1C1B1F),
+    surface = Color(0xFFFFFBFE),
+    onSurface = Color(0xFF1C1B1F),
+    surfaceVariant = Color(0xFFE7E0EC),
+    onSurfaceVariant = Color(0xFF4A4458),
+    outline = Color(0xFF79708C),
+    outlineVariant = Color(0xFFCAC4D0),
+)
+
+// ===== MATERIAL CLASSIC SCHEMES =====
+private val ClassicDarkScheme = darkColorScheme(
+    primary = MyColor.ClassicPurple80,
+    onPrimary = Color.Black,
+    primaryContainer = MyColor.ClassicPurple80.copy(alpha = 0.15f),
+    onPrimaryContainer = MyColor.ClassicPurple80,
+    secondary = MyColor.ClassicPurpleGrey80,
+    onSecondary = Color.Black,
+    secondaryContainer = MyColor.ClassicPurpleGrey80.copy(alpha = 0.15f),
+    onSecondaryContainer = MyColor.ClassicPurpleGrey80,
+    tertiary = MyColor.ClassicPink80,
+    onTertiary = Color.Black,
+    tertiaryContainer = MyColor.ClassicPink80.copy(alpha = 0.15f),
+    onTertiaryContainer = MyColor.ClassicPink80,
+    background = Color(0xFF1C1B1F),
+    surface = Color(0xFF1C1B1F),
+)
+
+private val ClassicLightScheme = lightColorScheme(
+    primary = MyColor.ClassicPurple40,
+    onPrimary = Color.White,
+    primaryContainer = MyColor.ClassicPurple40.copy(alpha = 0.15f),
+    onPrimaryContainer = MyColor.ClassicPurple40,
+    secondary = MyColor.ClassicPurpleGrey40,
+    onSecondary = Color.White,
+    secondaryContainer = MyColor.ClassicPurpleGrey40.copy(alpha = 0.15f),
+    onSecondaryContainer = MyColor.ClassicPurpleGrey40,
+    tertiary = MyColor.ClassicPink40,
+    onTertiary = Color.White,
+    tertiaryContainer = MyColor.ClassicPink40.copy(alpha = 0.15f),
+    onTertiaryContainer = MyColor.ClassicPink40,
+    background = Color(0xFFFFFBFE),
+    surface = Color(0xFFFFFBFE),
+)

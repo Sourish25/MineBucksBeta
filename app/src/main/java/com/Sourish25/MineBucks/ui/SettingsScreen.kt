@@ -1,4 +1,4 @@
-package com.Sourish25.MineBucks.ui
+﻿package com.Sourish25.MineBucks.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.Sourish25.MineBucks.R
+import com.Sourish25.MineBucks.data.audit.AuditManager
+import com.Sourish25.MineBucks.ui.theme.UiTheme
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,7 +35,8 @@ fun SettingsScreen(
     viewModel: RevenueViewModel,
     uiState: RevenueUiState,
     onBack: () -> Unit,
-    onConnectCurseForge: () -> Unit
+    onConnectCurseForge: () -> Unit,
+    auditManager: AuditManager,
 ) {
     var modrinthToken by remember { mutableStateOf("") }
     var tokenError by remember { mutableStateOf<String?>(null) } // Validation Error
@@ -87,7 +90,48 @@ fun SettingsScreen(
                 currentTheme = uiState.appTheme,
                 onThemeSelected = { viewModel.setTheme(it) }
             )
-            
+
+            // UI Theme Switcher (Ore & Obsidian vs Material Classic)
+            Text("UI Theme", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(4.dp))
+            val uiThemeOptions = listOf(
+                UiTheme.ORE_OBSIDIAN to "Ore & Obsidian",
+                UiTheme.MATERIAL_CLASSIC to "Material Classic"
+            )
+            var selectedUiTheme by remember { mutableStateOf(uiState.uiTheme) }
+            LaunchedEffect(uiState.uiTheme) { selectedUiTheme = uiState.uiTheme }
+            uiThemeOptions.forEach { (theme, label) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            selectedUiTheme = theme.name
+                            LocalContext.current.modRevenueApp
+                                .dataStoreManager.saveUiTheme(theme.name)
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = uiState.uiTheme == theme.name,
+                        onClick = {
+                            selectedUiTheme = theme.name
+                            LocalContext.current.modRevenueApp
+                                .dataStoreManager.saveUiTheme(theme.name)
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (theme == UiTheme.ORE_OBSIDIAN) "Deep darks with gold/diamond accents" else "Classic Material purple theme",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             HorizontalDivider()
 
             // 1. General Settings
@@ -192,7 +236,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 isError = tokenError != null,
-                supportingText = { if (tokenError != null) Text(tokenError!!, color = MaterialTheme.colorScheme.error) }
+                supportingText = { tokenError?.let { Text(it, color = MaterialTheme.colorScheme.error) } }
             )
             
             val invalidTokenMsg = stringResource(R.string.error_invalid_token)
@@ -313,6 +357,201 @@ fun SettingsScreen(
             
             HorizontalDivider()
             
+
+            // 3.5 Backup & Restore
+            Text("Backup & Restore", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            
+            var showExportDialog by remember { mutableStateOf(false) }
+            var showImportDialog by remember { mutableStateOf(false) }
+            var exportData by remember { mutableStateOf("") }
+            
+            Button(
+                onClick = { 
+                    viewModel.viewModelScope.launch {
+                        exportData = viewModel.exportData()
+                        showExportDialog = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Export Revenue Data")
+            }
+            
+            Button(
+                onClick = { showImportDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Text("Import Revenue Data")
+            }
+            
+            if (showExportDialog) {
+                AlertDialog(
+                    onDismissRequest = { showExportDialog = false },
+                    title = { Text("Export Data") },
+                    text = {
+                        Column {
+                            Text("Copy the data below and save it to a file:")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextField(
+                                value = exportData,
+                                onValueChange = {},
+                                readOnly = true,
+                                modifier = Modifier.height(200.dp).fillMaxWidth(),
+                                textStyle = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showExportDialog = false }) {
+                            Text("Done")
+                        }
+                    }
+                )
+            }
+            
+            if (showImportDialog) {
+                var importText by remember { mutableStateOf("") }
+                AlertDialog(
+                    onDismissRequest = { showImportDialog = false },
+                    title = { Text("Import Data") },
+                    text = {
+                        Column {
+                            Text("Paste your backup JSON data below:")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextField(
+                                value = importText,
+                                onValueChange = { importText = it },
+                                modifier = Modifier.height(200.dp).fillMaxWidth(),
+                                placeholder = { Text("Paste JSON here...") },
+                                textStyle = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.viewModelScope.launch {
+                                val success = viewModel.importData(importText)
+                                if (success) {
+                                    showImportDialog = false
+                                }
+                            }
+                        }) {
+                            Text("Import")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showImportDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+            
+            HorizontalDivider()
+            
+            // Notifications Section
+            Text(stringResource(R.string.settings_notifications), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.settings_enable_notifications))
+                Switch(
+                    checked = uiState.notificationsEnabled,
+                    onCheckedChange = { viewModel.setNotificationsEnabled(it) }
+                )
+            }
+            
+            if (uiState.notificationsEnabled) {
+                Text(
+                    stringResource(R.string.settings_notification_threshold_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                var thresholdText by remember { mutableStateOf(uiState.notificationThreshold.toString()) }
+                LaunchedEffect(thresholdText) {
+                    delay(1000) // debounce 1s
+                    thresholdText.toDoubleOrNull()?.let { threshold ->
+                        viewModel.setNotificationThreshold(threshold)
+                    }
+                }
+                TextField(
+                    value = thresholdText,
+                    onValueChange = { thresholdText = it },
+                    label = { Text(stringResource(R.string.settings_notification_threshold)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+            
+            HorizontalDivider()
+            
+            // Audit Log Section
+            Text(stringResource(R.string.settings_audit_log), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            
+            var showAuditDialog by remember { mutableStateOf(false) }
+            var showClearConfirm by remember { mutableStateOf(false) }
+            
+            Button(
+                onClick = { showAuditDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("View Audit Log")
+            }
+            
+            if (showAuditDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAuditDialog = false },
+                    title = { Text("Audit Log") },
+                    text = {
+                        Column(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                            val entries by auditManager.auditLog.collectAsState(initial = emptyList())
+                            // Show last 50 entries
+                            if (entries.value.isEmpty()) {
+                                Text("No audit entries yet.", style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                entries.value.reversed().take(50).forEach { entry ->
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Text(
+                                            text = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(java.util.Date(entry.timestamp)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(entry.action, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                        Text(entry.details, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    HorizontalDivider(thickness = 0.5.dp)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showAuditDialog = false }) { Text("Close") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showClearConfirm = true }) { Text("Clear Log") }
+                    }
+                )
+            }
+            
+            if (showClearConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showClearConfirm = false },
+                    title = { Text("Clear Audit Log?") },
+                    text = { Text("This will permanently delete all audit entries. This action cannot be undone.") },
+                    confirmButton = {
+                        TextButton(onClick = { auditManager.clearLog(); showClearConfirm = false; showAuditDialog = false }) { Text("Clear") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
+                    }
+                )
+            }
+            
+            HorizontalDivider()
             // 4. About Developer
             Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             
@@ -438,3 +677,4 @@ fun ThemeSelectionBar(
         }
     }
 }
+

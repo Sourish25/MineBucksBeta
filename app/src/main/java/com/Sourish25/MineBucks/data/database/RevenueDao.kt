@@ -16,7 +16,7 @@ interface RevenueDao {
 
     @Query("SELECT * FROM revenue_snapshots WHERE userId = :userId AND timestamp >= :startTime ORDER BY timestamp ASC")
     fun getSnapshotsSince(userId: String, startTime: Long): Flow<List<RevenueSnapshot>>
-    
+
     @Query("SELECT * FROM revenue_snapshots WHERE userId = :userId AND timestamp >= :startTime ORDER BY timestamp ASC LIMIT 1")
     suspend fun getFirstSnapshotOfDay(userId: String, startTime: Long): RevenueSnapshot?
 
@@ -24,12 +24,21 @@ interface RevenueDao {
     suspend fun getLatestSnapshot(userId: String): RevenueSnapshot?
 
     @Query("DELETE FROM revenue_snapshots WHERE timestamp < :threshold")
-    suspend fun deleteOldSnapshots(threshold: Long)
+    suspend fun deleteOldSnapshots(threshold: Long): Int
+
     @Query("DELETE FROM revenue_snapshots WHERE userId = :userId")
     suspend fun deleteHistoryForUser(userId: String)
-    
 
-    
     @Query("DELETE FROM revenue_snapshots")
     suspend fun deleteAll()
+
+    // NEW: Export/Import Support
+    @Query("SELECT * FROM revenue_snapshots WHERE userId = :userId ORDER BY timestamp ASC")
+    suspend fun getAllSnapshotsForUser(userId: String): List<RevenueSnapshot>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSnapshots(snapshots: List<RevenueSnapshot>)
+
+    @Query("SELECT COUNT(*) FROM revenue_snapshots WHERE userId = :userId")
+    suspend fun getSnapshotCount(userId: String): Int
 }
